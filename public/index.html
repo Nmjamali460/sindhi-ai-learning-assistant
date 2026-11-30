@@ -8271,6 +8271,111 @@ body[data-theme="teal"] #profile .weekly-points-card{--profile-progress-bg:rgba(
 #profile .profile-class-label{display:block!important;position:relative!important;margin:5px 0 8px!important;padding:0!important;color:#e4f3ff!important;font-size:12px!important;font-weight:700!important;line-height:1.35!important;opacity:1!important;text-shadow:none!important;background:transparent!important;border:0!important}
 #profile .weekly-points-card{margin-top:5px!important}
 </style>
+
+<style id="mb-lateefi-app-wide-sindhi-font">
+@font-face {
+  font-family: 'MB Lateefi';
+  src: url('./fonts/mb-lateefi-regular-2_1.ttf') format('truetype');
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+}
+/* Only script runs tagged as Sindhi use MB Lateefi; Latin/English keeps inherited app font. */
+html.lang-sd .sindhi-app-text,
+html.lang-sd .sindhi-app-text * {
+  font-family: 'MB Lateefi', serif !important;
+}
+/* Arabic-script text in controls that cannot contain span wrappers (notably select options). */
+html.lang-sd option.sindhi-app-option {
+  font-family: 'MB Lateefi', serif !important;
+}
+</style>
+<script id="mb-lateefi-app-wide-sindhi-font-script">
+(function () {
+  'use strict';
+  const ARABIC_RUN = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]+/g;
+  const SKIP = new Set(['SCRIPT','STYLE','NOSCRIPT','TEXTAREA','INPUT']);
+  let scheduled = false;
+
+  function wrapSindhiRuns(textNode) {
+    if (!textNode || !textNode.parentNode || !textNode.nodeValue || !/[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/.test(textNode.nodeValue)) return;
+    const parent = textNode.parentElement;
+    if (!parent || parent.closest('.sindhi-app-text,[contenteditable="true"]')) return;
+    if (SKIP.has(parent.tagName)) return;
+
+    const value = textNode.nodeValue;
+    ARABIC_RUN.lastIndex = 0;
+    let match, last = 0, changed = false;
+    const fragment = document.createDocumentFragment();
+    while ((match = ARABIC_RUN.exec(value))) {
+      changed = true;
+      if (match.index > last) fragment.appendChild(document.createTextNode(value.slice(last, match.index)));
+      const span = document.createElement('span');
+      span.className = 'sindhi-app-text';
+      span.textContent = match[0];
+      fragment.appendChild(span);
+      last = match.index + match[0].length;
+    }
+    if (!changed) return;
+    if (last < value.length) fragment.appendChild(document.createTextNode(value.slice(last)));
+    textNode.parentNode.replaceChild(fragment, textNode);
+  }
+
+  function applySindhiFontToApp() {
+    scheduled = false;
+    const isSindhi = document.documentElement.lang === 'sd' || document.documentElement.classList.contains('lang-sd');
+    if (!isSindhi) {
+      document.querySelectorAll('.sindhi-app-text').forEach(span => {
+        const parent = span.parentNode;
+        if (parent) span.replaceWith(document.createTextNode(span.textContent || ''));
+      });
+      return;
+    }
+
+    // Option elements cannot safely contain spans, so style only Sindhi-script options.
+    document.querySelectorAll('option').forEach(option => {
+      option.classList.toggle('sindhi-app-option', /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/.test(option.textContent || ''));
+    });
+
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
+      acceptNode(node) {
+        const parent = node.parentElement;
+        if (!parent || SKIP.has(parent.tagName) || parent.closest('.sindhi-app-text,[contenteditable="true"]')) return NodeFilter.FILTER_REJECT;
+        return /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/.test(node.nodeValue || '') ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT;
+      }
+    });
+    const nodes = [];
+    while (walker.nextNode()) nodes.push(walker.currentNode);
+    nodes.forEach(wrapSindhiRuns);
+  }
+
+  function scheduleApply() {
+    if (scheduled) return;
+    scheduled = true;
+    requestAnimationFrame(applySindhiFontToApp);
+  }
+
+  const observer = new MutationObserver(scheduleApply);
+  function start() {
+    if (!document.body) return;
+    observer.observe(document.body, { childList: true, characterData: true, subtree: true });
+    scheduleApply();
+    // setLang updates the document language and UI text; re-apply after its synchronous render.
+    if (typeof window.setLang === 'function') {
+      const originalSetLang = window.setLang;
+      window.setLang = function () {
+        const result = originalSetLang.apply(this, arguments);
+        scheduleApply();
+        return result;
+      };
+    }
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true });
+  else start();
+})();
+</script>
+
 </body><script id="wpcp_disable_selection" type="text/javascript">
 //<![CDATA[
 var image_save_msg='You Can Not Save images!';
