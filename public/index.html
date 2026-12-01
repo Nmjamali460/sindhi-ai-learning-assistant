@@ -8280,12 +8280,10 @@ body[data-theme="teal"] #profile .weekly-points-card{--profile-progress-bg:rgba(
   font-weight: 100 900;
   font-display: swap;
 }
-/* Only script runs tagged as Sindhi use MB Lateefi; Latin/English keeps inherited app font. */
-html.lang-sd .sindhi-app-text,
-html.lang-sd .sindhi-app-text * {
+/* Font-only class: never inserts wrappers or changes the chapter-card DOM/layout. */
+html.lang-sd .sindhi-app-font-target {
   font-family: 'MB Lateefi', serif !important;
 }
-/* Arabic-script text in controls that cannot contain span wrappers (notably select options). */
 html.lang-sd option.sindhi-app-option {
   font-family: 'MB Lateefi', serif !important;
 }
@@ -8293,74 +8291,40 @@ html.lang-sd option.sindhi-app-option {
 <script id="mb-lateefi-app-wide-sindhi-font-script">
 (function () {
   'use strict';
-  const ARABIC_RUN = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]+/g;
+  const ARABIC = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/;
+  const LATIN = /[A-Za-z]/;
   const SKIP = new Set(['SCRIPT','STYLE','NOSCRIPT','TEXTAREA','INPUT']);
   let scheduled = false;
-
-  function wrapSindhiRuns(textNode) {
-    if (!textNode || !textNode.parentNode || !textNode.nodeValue || !/[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/.test(textNode.nodeValue)) return;
-    const parent = textNode.parentElement;
-    if (!parent || parent.closest('.sindhi-app-text,[contenteditable="true"]')) return;
-    if (SKIP.has(parent.tagName)) return;
-
-    const value = textNode.nodeValue;
-    ARABIC_RUN.lastIndex = 0;
-    let match, last = 0, changed = false;
-    const fragment = document.createDocumentFragment();
-    while ((match = ARABIC_RUN.exec(value))) {
-      changed = true;
-      if (match.index > last) fragment.appendChild(document.createTextNode(value.slice(last, match.index)));
-      const span = document.createElement('span');
-      span.className = 'sindhi-app-text';
-      span.textContent = match[0];
-      fragment.appendChild(span);
-      last = match.index + match[0].length;
-    }
-    if (!changed) return;
-    if (last < value.length) fragment.appendChild(document.createTextNode(value.slice(last)));
-    textNode.parentNode.replaceChild(fragment, textNode);
-  }
-
   function applySindhiFontToApp() {
     scheduled = false;
     const isSindhi = document.documentElement.lang === 'sd' || document.documentElement.classList.contains('lang-sd');
-    if (!isSindhi) {
-      document.querySelectorAll('.sindhi-app-text').forEach(span => {
-        const parent = span.parentNode;
-        if (parent) span.replaceWith(document.createTextNode(span.textContent || ''));
-      });
-      return;
-    }
+    document.querySelectorAll('.sindhi-app-font-target').forEach(el => el.classList.remove('sindhi-app-font-target'));
+    document.querySelectorAll('option.sindhi-app-option').forEach(el => el.classList.remove('sindhi-app-option'));
+    if (!isSindhi || !document.body) return;
 
-    // Option elements cannot safely contain spans, so style only Sindhi-script options.
+    // Apply the font to text-only leaf elements. No spans are inserted, so flex/grid
+    // children and AI Chapter Wise book-card structure remain untouched.
+    const candidates = document.body.querySelectorAll('h1,h2,h3,h4,h5,h6,p,b,strong,em,small,label,button,a,span,div,li,td,th');
+    candidates.forEach(el => {
+      if (SKIP.has(el.tagName) || el.children.length !== 0 || el.closest('[contenteditable="true"]')) return;
+      const text = el.textContent || '';
+      if (ARABIC.test(text) && !LATIN.test(text)) el.classList.add('sindhi-app-font-target');
+    });
     document.querySelectorAll('option').forEach(option => {
-      option.classList.toggle('sindhi-app-option', /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/.test(option.textContent || ''));
+      const text = option.textContent || '';
+      if (ARABIC.test(text) && !LATIN.test(text)) option.classList.add('sindhi-app-option');
     });
-
-    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
-      acceptNode(node) {
-        const parent = node.parentElement;
-        if (!parent || SKIP.has(parent.tagName) || parent.closest('.sindhi-app-text,[contenteditable="true"]')) return NodeFilter.FILTER_REJECT;
-        return /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/.test(node.nodeValue || '') ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT;
-      }
-    });
-    const nodes = [];
-    while (walker.nextNode()) nodes.push(walker.currentNode);
-    nodes.forEach(wrapSindhiRuns);
   }
-
   function scheduleApply() {
     if (scheduled) return;
     scheduled = true;
     requestAnimationFrame(applySindhiFontToApp);
   }
-
   const observer = new MutationObserver(scheduleApply);
   function start() {
     if (!document.body) return;
     observer.observe(document.body, { childList: true, characterData: true, subtree: true });
     scheduleApply();
-    // setLang updates the document language and UI text; re-apply after its synchronous render.
     if (typeof window.setLang === 'function') {
       const originalSetLang = window.setLang;
       window.setLang = function () {
@@ -8370,7 +8334,6 @@ html.lang-sd option.sindhi-app-option {
       };
     }
   }
-
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true });
   else start();
 })();
